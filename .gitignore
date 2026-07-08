@@ -1,0 +1,17 @@
+build/
+out/
+CMakeFiles/
+CMakeCache.txt
+cmake-install.cmake
+compile_commands.json
+*.vcxproj
+*.sln
+*.user
+*.filters
+*.obj
+*.pdb
+*.ilk
+*.exe
+*.dll
+*.lib
+*.log
