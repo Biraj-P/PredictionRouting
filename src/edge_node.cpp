@@ -6,10 +6,6 @@
 namespace predictionrouting {
 namespace {
 
-std::vector<std::string> parse_fields(const std::string& line) {
-    return split(line, '|');
-}
-
 struct NetworkingGuard {
     NetworkingGuard() {
         net::initialize_networking();
@@ -53,19 +49,19 @@ void EdgeNode::run() {
     }
 
     std::thread heartbeat_thread([this, &socket] { start_heartbeat_loop(socket); });
+    auto inference_engine = create_active_inference_engine();
 
     std::string line;
     while (running_.load(std::memory_order_acquire) && socket.recv_line(line)) {
-        const auto fields = parse_fields(trim(line));
-        if (fields.empty()) {
+        const auto message = parse_protocol_message(line);
+        if (!message.has_value()) {
             continue;
         }
 
-        const std::string& kind = fields[0];
-        if (kind == "TASK" && fields.size() >= 4) {
-            const int task_id = std::stoi(fields[1]);
-            const int attempt = std::stoi(fields[2]);
-            const std::string payload = fields[3];
+        if (message->type == MessageType::Task && message->fields.size() >= 4) {
+            const int task_id = std::stoi(message->fields[1]);
+            const int attempt = std::stoi(message->fields[2]);
+            const std::string payload = message->fields[3];
 
             if (config_.enable_failure && node_id_ == config_.fail_node_id && processed_tasks_.load(std::memory_order_acquire) >= config_.fail_after_tasks) {
                 log_line("NODE " + std::to_string(node_id_), "simulating failure while owning task " + std::to_string(task_id));
@@ -74,7 +70,7 @@ void EdgeNode::run() {
             }
 
             std::this_thread::sleep_for(std::chrono::milliseconds(100 + (node_id_ * 15) + (attempt * 10)));
-            const std::string output = fake_prediction(payload, node_id_);
+            const std::string output = inference_engine->infer(payload, node_id_);
             ++processed_tasks_;
 
             if (!socket.send_line("RESULT|" + std::to_string(node_id_) + "|" + std::to_string(task_id) + "|" + output)) {
@@ -85,7 +81,7 @@ void EdgeNode::run() {
             }
 
             log_line("NODE " + std::to_string(node_id_), "processed task " + std::to_string(task_id) + " => " + output);
-        } else if (kind == "SHUTDOWN") {
+        } else if (message->type == MessageType::Shutdown) {
             log_line("NODE " + std::to_string(node_id_), "shutdown requested by coordinator");
             break;
         }

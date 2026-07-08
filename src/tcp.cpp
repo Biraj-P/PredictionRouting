@@ -5,6 +5,9 @@
 #include <stdexcept>
 
 #ifdef _WIN32
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0601
+#endif
 #define NOMINMAX
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -199,32 +202,34 @@ bool TcpServer::running() const {
 }
 
 Socket connect_to(const std::string& host, int port) {
-    addrinfo hints{};
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_protocol = IPPROTO_TCP;
+    std::string resolved_host = host;
+    if (resolved_host == "localhost") {
+        resolved_host = "127.0.0.1";
+    }
 
-    addrinfo* result = nullptr;
-    const std::string port_text = std::to_string(port);
-    if (::getaddrinfo(host.c_str(), port_text.c_str(), &hints, &result) != 0) {
+    socket_t connected = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (connected == invalid_socket_value) {
         return {};
     }
 
-    socket_t connected = invalid_socket_value;
-    for (addrinfo* current = result; current != nullptr; current = current->ai_next) {
-        connected = ::socket(current->ai_family, current->ai_socktype, current->ai_protocol);
-        if (connected == invalid_socket_value) {
-            continue;
-        }
-        if (::connect(connected, current->ai_addr, static_cast<int>(current->ai_addrlen)) == 0) {
-            break;
-        }
-        close_socket(connected);
-        connected = invalid_socket_value;
-    }
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(static_cast<uint16_t>(port));
 
-    ::freeaddrinfo(result);
-    if (connected == invalid_socket_value) {
+#ifdef _WIN32
+    if (::InetPtonA(AF_INET, resolved_host.c_str(), &address.sin_addr) != 1) {
+        close_socket(connected);
+        return {};
+    }
+#else
+    if (::inet_pton(AF_INET, resolved_host.c_str(), &address.sin_addr) != 1) {
+        close_socket(connected);
+        return {};
+    }
+#endif
+
+    if (::connect(connected, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
+        close_socket(connected);
         return {};
     }
     return Socket(as_handle(connected));

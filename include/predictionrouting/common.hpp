@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <mutex>
@@ -71,14 +72,6 @@ inline std::string trim(const std::string& value) {
         return {};
     }
     return std::string(begin, end);
-}
-
-inline std::string fake_prediction(const std::string& payload, int node_id) {
-    std::size_t hash = std::hash<std::string>{}(payload + "#" + std::to_string(node_id));
-    std::ostringstream out;
-    out << "score=" << std::fixed << std::setprecision(4) << (static_cast<double>(hash % 10000) / 10000.0)
-        << ", node=" << node_id << ", payload=" << payload;
-    return out.str();
 }
 
 inline std::string now_stamp() {

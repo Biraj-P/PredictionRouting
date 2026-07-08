@@ -1,6 +1,8 @@
 #pragma once
 
 #include "predictionrouting/common.hpp"
+#include "predictionrouting/inference.hpp"
+#include "predictionrouting/protocol.hpp"
 #include "predictionrouting/tcp.hpp"
 
 #include <atomic>

@@ -8,10 +8,6 @@ namespace {
 
 constexpr auto heartbeat_timeout = std::chrono::seconds(3);
 
-std::vector<std::string> parse_fields(const std::string& line) {
-    return split(line, '|');
-}
-
 }  // namespace
 
 Coordinator::Coordinator(SimulationConfig config)
@@ -109,37 +105,36 @@ void Coordinator::handle_connection(std::shared_ptr<net::Socket> socket) {
         return;
     }
 
-    const auto hello = parse_fields(trim(line));
-    if (hello.size() < 2 || hello[0] != "HELLO") {
+    const auto hello = parse_protocol_message(line);
+    if (!hello.has_value() || hello->type != MessageType::Hello || hello->fields.size() < 2) {
         return;
     }
 
-    node_id = std::stoi(hello[1]);
+    node_id = std::stoi(hello->fields[1]);
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         register_node(node_id, socket);
     }
 
     while (running_.load(std::memory_order_acquire) && socket->recv_line(line)) {
-        const auto fields = parse_fields(trim(line));
-        if (fields.empty()) {
+        const auto message = parse_protocol_message(line);
+        if (!message.has_value()) {
             continue;
         }
 
-        const std::string& kind = fields[0];
-        if (kind == "READY" && fields.size() >= 2) {
-            mark_ready(std::stoi(fields[1]));
-        } else if (kind == "HEARTBEAT" && fields.size() >= 2) {
-            const int current_node = std::stoi(fields[1]);
+        if (message->type == MessageType::Ready && message->fields.size() >= 2) {
+            mark_ready(std::stoi(message->fields[1]));
+        } else if (message->type == MessageType::Heartbeat && message->fields.size() >= 2) {
+            const int current_node = std::stoi(message->fields[1]);
             std::lock_guard<std::mutex> lock(state_mutex_);
             auto it = nodes_.find(current_node);
             if (it != nodes_.end()) {
                 it->second.last_heartbeat = std::chrono::steady_clock::now();
             }
-        } else if (kind == "RESULT" && fields.size() >= 4) {
-            mark_result(std::stoi(fields[1]), std::stoi(fields[2]), fields[3]);
-        } else if (kind == "BYE" && fields.size() >= 2) {
-            const int current_node = std::stoi(fields[1]);
+        } else if (message->type == MessageType::Result && message->fields.size() >= 4) {
+            mark_result(std::stoi(message->fields[1]), std::stoi(message->fields[2]), message->fields[3]);
+        } else if (message->type == MessageType::Bye && message->fields.size() >= 2) {
+            const int current_node = std::stoi(message->fields[1]);
             std::lock_guard<std::mutex> lock(state_mutex_);
             disconnect_node_locked(current_node, "node requested shutdown", true);
             break;
@@ -284,7 +279,7 @@ void Coordinator::report_completion_if_done_locked() {
 }
 
 void Coordinator::requeue_task_locked(Task task) {
-    task.attempt += 1;
+    task = make_retry_task(task);
     pending_tasks_.push_front(task);
     state_cv_.notify_all();
 }

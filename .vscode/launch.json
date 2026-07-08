@@ -1,0 +1,73 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "PredictionRouting: Coordinator",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/prediction_coordinator.exe",
+      "args": ["--port", "5050", "--tasks", "24"],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}",
+      "environment": [
+        {
+          "name": "PREDICTION_ROUTING_MODEL_PLUGIN",
+          "value": "${workspaceFolder}/build/predictionrouting_sample_plugin.dll"
+        }
+      ],
+      "externalConsole": false,
+      "MIMode": "gdb",
+      "miDebuggerPath": "gdb",
+      "preLaunchTask": "build: all"
+    },
+    {
+      "name": "PredictionRouting: Node 0",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/prediction_node.exe",
+      "args": ["--id", "0", "--port", "5050"],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}",
+      "environment": [
+        {
+          "name": "PREDICTION_ROUTING_MODEL_PLUGIN",
+          "value": "${workspaceFolder}/build/predictionrouting_sample_plugin.dll"
+        }
+      ],
+      "externalConsole": false,
+      "MIMode": "gdb",
+      "miDebuggerPath": "gdb",
+      "preLaunchTask": "build: all"
+    },
+    {
+      "name": "PredictionRouting: Node 1 (fails over)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/prediction_node.exe",
+      "args": ["--id", "1", "--port", "5050", "--fail-node", "1", "--fail-after", "3"],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}",
+      "environment": [
+        {
+          "name": "PREDICTION_ROUTING_MODEL_PLUGIN",
+          "value": "${workspaceFolder}/build/predictionrouting_sample_plugin.dll"
+        }
+      ],
+      "externalConsole": false,
+      "MIMode": "gdb",
+      "miDebuggerPath": "gdb",
+      "preLaunchTask": "build: all"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "PredictionRouting: Full Cluster",
+      "configurations": [
+        "PredictionRouting: Coordinator",
+        "PredictionRouting: Node 0",
+        "PredictionRouting: Node 1 (fails over)"
+      ],
+      "stopAll": true
+    }
+  ]
+}
